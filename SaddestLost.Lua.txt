@@ -1,0 +1,175 @@
+-- Load Rayfield UI
+local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+
+-- Create Window
+local Window = Rayfield:CreateWindow({
+	Name = "Saddest",
+	LoadingTitle = "Saddest",
+	LoadingSubtitle = "Rayfield",
+	ConfigurationSaving = {
+		Enabled = true,
+		FolderName = "AimbotConfig",
+		FileName = "Settings"
+	}
+})
+
+-- Services
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+-- Aimbot Settings
+local AimbotEnabled = false
+local HoldingRightClick = false
+local MAX_DISTANCE = 200
+local MAX_ANGLE = 40
+local SMOOTHNESS = 0.15 -- 0.1 = smooth, 1 = snappy
+
+-- Rayfield Toggle UI
+local Tab = Window:CreateTab("Aimbot", 4483362458)
+Tab:CreateToggle({
+	Name = "Enable Aimbot",
+	CurrentValue = false,
+	Callback = function(Value)
+		AimbotEnabled = Value
+		print("Aimbot:", Value and "ON" or "OFF")
+	end
+})
+
+-- Detect Right Click
+UserInputService.InputBegan:Connect(function(input, processed)
+	if input.UserInputType == Enum.UserInputType.MouseButton2 then
+		HoldingRightClick = true
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton2 then
+		HoldingRightClick = false
+	end
+end)
+
+-- Get nearest target's head
+local function getNearestTargetHead()
+	local closest = nil
+	local smallestAngle = MAX_ANGLE
+	local camPos = Camera.CFrame.Position
+	local camDir = Camera.CFrame.LookVector
+
+	for _, player in ipairs(Players:GetPlayers()) do
+		if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild("Head") then
+			local head = player.Character.Head
+			local toHead = (head.Position - camPos)
+			local distance = toHead.Magnitude
+			local dir = toHead.Unit
+			local angle = math.deg(math.acos(camDir:Dot(dir)))
+
+			if distance <= MAX_DISTANCE and angle < smallestAngle then
+				smallestAngle = angle
+				closest = head
+			end
+		end
+	end
+
+	return closest
+end
+
+-- Aimbot Loop
+RunService.RenderStepped:Connect(function()
+	if AimbotEnabled and HoldingRightClick then
+		local target = getNearestTargetHead()
+		if target then
+			local camPos = Camera.CFrame.Position
+			local direction = (target.Position - camPos).Unit
+			local currentLook = Camera.CFrame.LookVector
+			local smoothLook = currentLook:Lerp(direction, SMOOTHNESS)
+
+			Camera.CFrame = CFrame.new(camPos, camPos + smoothLook)
+		end
+	end
+end)
+
+-- Roblox Services
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Camera = workspace.CurrentCamera
+local LocalPlayer = Players.LocalPlayer
+
+-- Box ESP State
+local ESP_Enabled = false
+local BoxTable = {}
+
+-- Create Drawing Box for a Player
+local function createBox(player)
+	local box = Drawing.new("Square")
+	box.Color = Color3.new(1, 0, 0)
+	box.Thickness = 1.5
+	box.Transparency = 1
+	box.Filled = false
+	BoxTable[player] = box
+end
+
+-- Remove Drawing Box
+local function removeBox(player)
+	if BoxTable[player] then
+		BoxTable[player]:Remove()
+		BoxTable[player] = nil
+	end
+end
+
+-- Update Boxes
+RunService.RenderStepped:Connect(function()
+	if not ESP_Enabled then
+		for _, box in pairs(BoxTable) do
+			box.Visible = false
+		end
+		return
+	end
+
+	for _, player in ipairs(Players:GetPlayers()) do
+		if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+			local hrp = player.Character.HumanoidRootPart
+			local pos, onScreen = Camera:WorldToViewportPoint(hrp.Position)
+
+			if not BoxTable[player] then
+				createBox(player)
+			end
+
+			local box = BoxTable[player]
+			if onScreen then
+				-- Box dimensions
+				local size = Vector2.new(60, 100) -- width, height
+				box.Size = size
+				box.Position = Vector2.new(pos.X - size.X / 2, pos.Y - size.Y / 2)
+				box.Visible = true
+			else
+				box.Visible = false
+			end
+		elseif BoxTable[player] then
+			removeBox(player)
+		end
+	end
+end)
+
+-- Remove box on player leave
+Players.PlayerRemoving:Connect(function(player)
+	removeBox(player)
+end)
+
+-- Rayfield Toggle
+local Tab = Window:CreateTab("ESP", 4483362458)
+Tab:CreateToggle({
+	Name = "Enable Box ESP",
+	CurrentValue = false,
+	Callback = function(Value)
+		ESP_Enabled = Value
+		if not Value then
+			for _, box in pairs(BoxTable) do
+				box.Visible = false
+			end
+		end
+	end,
+})
